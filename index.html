@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consumption Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --success: #10b981;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            background: var(--card);
+            width: 100%;
+            max-width: 500px;
+            padding: 30px;
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 { text-align: center; color: var(--text-main); margin-bottom: 30px; font-weight: 800; letter-spacing: -0.5px; }
+
+        .label-main {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            margin-bottom: 8px;
+        }
+
+        .date-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .date-item { flex: 1; }
+
+        .meter-section { margin-bottom: 25px; }
+
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.2s;
+            box-sizing: border-box;
+        }
+
+        input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+        }
+
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        button {
+            padding: 15px;
+            border: none;
+            border-radius: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 1rem;
+        }
+
+        .btn-add { background: var(--primary); color: white; }
+        .btn-add:hover { background: #4f46e5; }
+
+        .btn-finish { background: var(--success); color: white; }
+        .btn-finish:hover { background: #059669; }
+
+        .chart-wrapper {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 2px solid #f1f5f9;
+        }
+
+        table {
+            width: 100%;
+            margin-top: 20px;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+        
+        td, th { padding: 12px 10px; text-align: left; border-bottom: 1px solid #f1f5f9; color: var(--text-main); }
+        th { color: var(--text-sub); font-size: 0.75rem; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Consumption</h2>
+
+    <span class="label-main">Date</span>
+    <div class="date-row">
+        <div class="date-item">
+            <input type="number" id="day" placeholder="DD">
+        </div>
+        <div class="date-item">
+            <input type="number" id="month" placeholder="MM">
+        </div>
+        <div class="date-item">
+            <input type="number" id="year" placeholder="YYYY">
+        </div>
+    </div>
+
+    <div class="meter-section">
+        <label class="label-main">Meter Reading</label>
+        <input type="number" id="reading" step="0.01" placeholder="Enter value">
+    </div>
+
+    <div class="btn-group">
+        <button class="btn-add" onclick="saveData()">Add Data Point</button>
+        <button class="btn-finish" onclick="render()">Show Analytics</button>
+    </div>
+
+    <table id="historyTable" style="display:none">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Reading</th>
+            </tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+    </table>
+
+    <div class="chart-wrapper">
+        <canvas id="usageChart"></canvas>
+    </div>
+</div>
+
+<script>
+    let entries = [];
+    let chartObj = null;
+
+    function saveData() {
+        const d = document.getElementById('day').value;
+        const m = document.getElementById('month').value;
+        const y = document.getElementById('year').value;
+        const v = document.getElementById('reading').value;
+
+        if(!d || !m || !y || !v) return alert("Please fill all fields.");
+
+        const date = new Date(y, m - 1, d);
+        entries.push({
+            ts: date.getTime(),
+            dateStr: `${y}/${m}/${d}`,
+            val: parseFloat(v),
+            dateObj: date
+        });
+
+        entries.sort((a, b) => a.ts - b.ts);
+        
+        document.getElementById('historyTable').style.display = 'table';
+        const tbody = document.getElementById('historyBody');
+        tbody.innerHTML = entries.map(e => `<tr><td>${e.dateStr}</td><td>${e.val}</td></tr>`).join('');
+        
+        document.getElementById('day').value = "";
+        document.getElementById('reading').value = "";
+    }
+
+    function render() {
+        if(entries.length < 2) return alert("Need at least 2 points.");
+
+        // آماده‌سازی داده‌ها برای نمودار Scatter/Linear
+        // در این حالت دیتای ما شامل مختصات x (زمان) و y (مقدار) خواهد بود
+        const chartData = [];
+
+        for(let i = 1; i < entries.length; i++) {
+            const diffVal = entries[i].val - entries[i-1].val;
+            const diffDays = (entries[i].ts - entries[i-1].ts) / (1000 * 3600 * 24);
+            
+            if(diffDays > 0) {
+                const avg = (diffVal / diffDays).toFixed(2);
+                chartData.push({
+                    x: entries[i].ts, // استفاده از تایم‌استمپ برای رعایت فاصله واقعی
+                    y: parseFloat(avg),
+                    label: entries[i].dateStr
+                });
+            }
+        }
+
+        const ctx = document.getElementById('usageChart').getContext('2d');
+        if(chartObj) chartObj.destroy();
+
+        chartObj = new Chart(ctx, {
+            type: 'line',
+            data: {
+                datasets: [{
+                    label: 'Daily Average',
+                    data: chartData,
+                    borderColor: '#6366f1',
+                    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                    fill: true,
+                    tension: 0, // خط صاف برای نشان دادن دقیق‌تر بازه‌ها
+                    pointRadius: 6,
+                    pointHoverRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: {
+                        type: 'linear', // استفاده از محور خطی به جای دسته بندی
+                        position: 'bottom',
+                        ticks: {
+                            callback: function(value) {
+                                // تبدیل مجدد تایم‌استمپ به تاریخ خوانا برای محور افقی
+                                const d = new Date(value);
+                                return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
+                            }
+                        },
+                        title: { display: true, text: 'Timeline' }
+                    },
+                    y: { 
+                        beginAtZero: true,
+                        title: { display: true, text: 'Value per Day' }
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return `Avg: ${context.parsed.y} (at ${context.raw.label})`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+</script>
+
+</body>
+</html>
